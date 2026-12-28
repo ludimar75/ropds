@@ -1,0 +1,60 @@
+name: Build ROPDS ARMv7 & Kobo Static Binary
+
+on:
+  push:
+    branches: [ master ]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-armv7:
+    name: Build armv7-unknown-linux-musleabihf
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-unknown-linux-musleabihf
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install cross
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cross
+
+      - name: Fetch Cargo dependencies
+        run: cargo fetch --target armv7-unknown-linux-musleabihf
+
+      - name: Build static binary for ARMv7 / Kobo
+        run: cross build --release --target armv7-unknown-linux-musleabihf
+
+      - name: Strip binary
+        run: |
+          sudo apt-get update && sudo apt-get install -y binutils-arm-linux-gnueabihf
+          arm-linux-gnueabihf-strip target/armv7-unknown-linux-musleabihf/release/ropds
+
+      - name: Package binaries
+        run: |
+          mkdir -p dist
+          cp target/armv7-unknown-linux-musleabihf/release/ropds dist/ropds-linux-armv7
+          cp target/armv7-unknown-linux-musleabihf/release/ropds dist/ropds-kobo-armv7
+          cp config.toml.example dist/config.toml.example
+          tar -czvf ropds-armv7-kobo.tar.gz -C dist .
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ropds-armv7-kobo
+          path: |
+            dist/ropds-linux-armv7
+            dist/ropds-kobo-armv7
+            dist/config.toml.example
+            ropds-armv7-kobo.tar.gz
